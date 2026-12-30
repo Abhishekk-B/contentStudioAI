@@ -1,0 +1,80 @@
+# =============================================================================
+# Single-Command Full-Stack Setup: ContentStudio AI
+#
+# Starts PostgreSQL + FastAPI backend + React/Nginx frontend in one command:
+#   docker compose up --build
+#
+# Both backend & frontend build from the single multi-target root ./Dockerfile
+# =============================================================================
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: instagram-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-instagram_ai}
+    ports:
+      - "5435:5432"
+    volumes:
+      - instagram_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-instagram_ai}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: backend
+    container_name: instagram-backend
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      # Override host DATABASE_URL so backend connects to the Docker Postgres service
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-instagram_ai}
+      MEDIA_DIR: /app/media
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8001:8001"
+    volumes:
+      - ./media:/app/media
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=3)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: frontend
+      args:
+        # Empty string routes API & /media calls through Nginx same-origin proxy
+        VITE_API_BASE_URL: ""
+    container_name: instagram-frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "5173:80"
+
+volumes:
+  instagram_pgdata:
+    name: instagram_pgdata

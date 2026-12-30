@@ -1,0 +1,25 @@
+# Version control & local secrets
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+
+# Python local artifacts
+venv/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Frontend local artifacts (reinstalled cleanly in container)
+frontend/node_modules/
+frontend/dist/
+
+# Runtime media (mounted as volume at runtime)
+media/
+
+# Logs & IDE config
+*.log
+.idea/
+.vscode/
